@@ -1,0 +1,56 @@
+name: Network lab checks
+
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/netlab.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: network-lab-submission
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run checks and publish successful stages
+        shell: bash
+        run: |
+          cp .env.example .env
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for stage in pr03 pr04; do
+            if git show-ref --verify --quiet "refs/tags/$stage"; then
+              continue
+            fi
+            printf '%s\n' "$stage" > STAGE
+            sh tests/compose.sh "$stage" up -d --build
+            sh tests/check.sh "$stage"
+            python3 - "$stage" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          stage = sys.argv[1]
+          root = Path("results/checks")
+          pointer = json.loads((root / f"latest-{stage}.json").read_text())
+          assessment = json.loads((root / pointer["report"]).read_text())
+          if assessment["machine_score"] != 10:
+              raise SystemExit(f"{stage} did not earn the full machine score")
+          PY
+            git add STAGE "docs/reports/$stage.md"
+            git commit -m "Record successful $stage verification"
+            git tag "$stage"
+            git push --atomic origin HEAD:refs/heads/main "refs/tags/$stage"
+          done
+      - name: Stop lab containers
+        if: always()
+        run: sh tests/compose.sh pr04 down --remove-orphans
