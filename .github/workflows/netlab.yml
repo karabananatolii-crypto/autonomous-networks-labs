@@ -25,6 +25,7 @@ jobs:
         shell: bash
         run: |
           cp .env.example .env
+          install -d -m 0777 results results/checks
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           for stage in pr03 pr04; do
