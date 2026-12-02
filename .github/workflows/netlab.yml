@@ -33,6 +33,11 @@ jobs:
               continue
             fi
             printf '%s\n' "$stage" > STAGE
+            if [[ "$stage" == pr04 ]]; then
+              read -r image digest < <(python3 -c 'import json; i = json.load(open("tests/images.lock.json"))["images"]["HAPROXY_IMAGE"]; print(i["reference"], i["digest"])')
+              docker pull "${image}@${digest}"
+              docker tag "${image}@${digest}" "$image"
+            fi
             sh tests/compose.sh "$stage" up -d --build
             sh tests/check.sh "$stage"
             python3 - "$stage" <<'PY'
